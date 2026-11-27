@@ -1,12 +1,14 @@
 import { Image } from 'expo-image';
 import * as SplashScreen from 'expo-splash-screen';
 import { useState } from 'react';
-import { Dimensions, StyleSheet, View } from 'react-native';
+import { Dimensions, StyleSheet, Text, View } from 'react-native';
 import Animated, { Easing, Keyframe } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { Brand, MonoFont } from '@/constants/theme';
+
 const INITIAL_SCALE_FACTOR = Dimensions.get('screen').height / 90;
-const DURATION = 600;
+const DURATION = 1200;
 
 export function AnimatedSplashOverlay() {
   const [animate, setAnimate] = useState(false);
@@ -19,21 +21,25 @@ export function AnimatedSplashOverlay() {
       transform: [{ scale: 1 }],
       opacity: 1,
     },
-    20: {
+    55: {
       opacity: 1,
-    },
-    70: {
-      opacity: 0,
-      easing: Easing.elastic(0.7),
     },
     100: {
       opacity: 0,
-      transform: [{ scale: 1 }],
-      easing: Easing.elastic(0.7),
+      transform: [{ scale: 1.04 }],
+      easing: Easing.out(Easing.ease),
     },
   });
 
-  const image = <Image style={styles.image} source={require('@/assets/images/expo-logo.png')} />;
+  const brandMark = (
+    <View style={styles.brandContainer}>
+      <View style={styles.logoBadge}>
+        <Text style={styles.logoEmoji}>💼</Text>
+      </View>
+      <Text style={styles.brandName}>WalletBook</Text>
+      <Text style={styles.brandTagline}>Smart Personal Finance</Text>
+    </View>
+  );
 
   return animate ? (
     <Animated.View
@@ -44,7 +50,7 @@ export function AnimatedSplashOverlay() {
         }
       })}
       style={styles.splashOverlay}>
-      {image}
+      {brandMark}
     </Animated.View>
   ) : (
     <View
@@ -54,7 +60,7 @@ export function AnimatedSplashOverlay() {
         });
       }}
       style={styles.splashOverlay}>
-      {image}
+      {brandMark}
     </View>
   );
 }
@@ -140,9 +146,41 @@ const styles = StyleSheet.create({
   },
   splashOverlay: {
     ...StyleSheet.absoluteFill,
-    backgroundColor: '#208AEF',
+    backgroundColor: Brand.bg,
     alignItems: 'center',
     justifyContent: 'center',
     zIndex: 1000,
+  },
+  brandContainer: {
+    alignItems: 'center',
+    gap: 12,
+  },
+  logoBadge: {
+    width: 88,
+    height: 88,
+    borderRadius: 24,
+    backgroundColor: 'rgba(187,255,61,0.12)',
+    borderWidth: 1.5,
+    borderColor: Brand.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  logoEmoji: {
+    fontSize: 44,
+    lineHeight: 52,
+  },
+  brandName: {
+    color: Brand.white,
+    fontSize: 32,
+    fontWeight: '700',
+    letterSpacing: -0.5,
+    fontFamily: MonoFont,
+  },
+  brandTagline: {
+    color: Brand.primary,
+    fontSize: 13,
+    fontWeight: '500',
+    fontFamily: MonoFont,
   },
 });

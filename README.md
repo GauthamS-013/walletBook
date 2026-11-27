@@ -1,56 +1,55 @@
-# Welcome to your Expo app 👋
+# WalletBook 💼
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+A modern, minimal personal finance tracker built with **Expo (SDK 58)**, **React Native**, and **Expo Router**.
 
-## Get started
+## Features
 
-1. Install dependencies
+- **Transaction Tracking (CRUD)**: Add, edit, and delete income and expense transactions with categories (`Food & Dining`, `Transport`, `Shopping`, `Bills & Utilities`, `Entertainment`, `Health`, `Salary`, `Freelance`, `Other`) and `₹` formatting.
+- **Reward Core Loop**: Visual confetti celebration and haptic feedback (`expo-haptics`) every time you log a transaction.
+- **Multi-Profile Support**: Switch between profiles (`Personal`, or create custom ones for `Family`, `Business`, etc.) with independent balances and transaction logs.
+- **Transaction Log & Filters**: Search transactions, filter by type (`All`, `Income`, `Expenses`), date range (`Today`, `This Month`, `This Year`, `All Time`), and category dropdowns.
+- **Charts & Insights**: Savings rate KPI, net cashflow, all-time income vs. expense bar, 6-month trend chart, and spending breakdown by category.
+- **Monthly Wrapped & Year in Review**: Summary modal with net balance, savings rate, category breakdown, personalized financial tips, and full monthly transaction list.
+- **First-Time Onboarding**: Persistent 4-slide walkthrough (`expo-secure-store`) with a skip option and branded **WalletBook** splash screen.
 
-   ```bash
-   npm install
-   ```
+## Tech Stack
 
-2. Start the app
+- [Expo](https://expo.dev/) (SDK 58) & React Native
+- [Expo Router](https://docs.expo.dev/router/introduction/) (file-based navigation in `src/app/`)
+- `@expo/vector-icons` (`Ionicons`)
+- `expo-haptics` & `expo-secure-store`
+- `react-native-reanimated`
 
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Getting Started
 
 ```bash
-npm run reset-project
+# Install dependencies
+npm install
+
+# Start the Expo development server
+npx expo start
+
+# Or start with an ngrok tunnel for Expo Go on a physical device
+npx expo start --tunnel ngrok
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+### Typecheck
 
-### Other setup steps
+```bash
+npx tsc --noEmit
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+## Project Structure
 
-## Learn more
-
-To learn more about developing your project with Expo, look at the following resources:
-
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```text
+src/
+├── app/                  # Expo Router screens (Home, Log, Charts, Profiles)
+├── components/
+│   ├── charts/           # CategoryBars & MonthlyTrend visualizations
+│   ├── finance/          # BalanceCard, TransactionItem, Add/Edit modal, RewardOverlay
+│   ├── onboarding/       # 4-slide first-time onboarding overlay
+│   ├── profiles/         # ProfileSwitcher & CreateProfileModal
+│   └── wrapped/          # Monthly Wrapped & Year in Review modal
+├── constants/theme.ts    # WalletBook color palette, typography & layout tokens
+└── context/              # FinanceContext & OnboardingContext
+```

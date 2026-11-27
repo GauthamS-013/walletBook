@@ -1,180 +1,204 @@
-import { Image } from 'expo-image';
-import { SymbolView } from 'expo-symbols';
-import { Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ExternalLink } from '@/components/external-link';
+import { CategoryBars } from '@/components/charts/category-bars';
+import { MonthlyTrend } from '@/components/charts/monthly-trend';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { Collapsible } from '@/components/ui/collapsible';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { WrappedModal } from '@/components/wrapped/wrapped-modal';
+import {
+  Brand,
+  CARD_RADIUS,
+  MaxContentWidth,
+  MonoFont,
+  Spacing,
+  TAB_BAR_BOTTOM_OFFSET,
+  TAB_BAR_HEIGHT,
+} from '@/constants/theme';
+import { formatCurrency, getMonthKey, useFinance } from '@/context/finance-context';
 
-export default function TabTwoScreen() {
-  const safeAreaInsets = useSafeAreaInsets();
-  const insets = {
-    ...safeAreaInsets,
-    bottom: safeAreaInsets.bottom + BottomTabInset + Spacing.three,
-  };
-  const theme = useTheme();
+export default function AnalyticsScreen() {
+  const insets = useSafeAreaInsets();
+  const { transactions, activeProfile, totalIncome, totalExpense, balance } = useFinance();
+  const [wrappedVisible, setWrappedVisible] = useState(false);
+  const [wrappedPeriod, setWrappedPeriod] = useState<'month' | 'year'>('month');
 
-  const contentPlatformStyle = Platform.select({
-    android: {
-      paddingTop: insets.top,
-      paddingLeft: insets.left,
-      paddingRight: insets.right,
-      paddingBottom: insets.bottom,
-    },
-    web: {
-      paddingTop: Spacing.six,
-      paddingBottom: Spacing.four,
-    },
-  });
+  const thisMonthKey = getMonthKey(Date.now());
+  const thisMonthTxs = transactions.filter((t) => getMonthKey(t.timestamp) === thisMonthKey);
+  const thisMonthIncome = thisMonthTxs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
+  const thisMonthExpense = thisMonthTxs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+  const savingsRate =
+    thisMonthIncome > 0 ? Math.round(((thisMonthIncome - thisMonthExpense) / thisMonthIncome) * 100) : 0;
+
+  const incomeRatio =
+    totalIncome + totalExpense > 0
+      ? Math.round((totalIncome / (totalIncome + totalExpense)) * 100)
+      : 50;
+
+  const bottomPad = Math.max(insets.bottom, TAB_BAR_BOTTOM_OFFSET) + TAB_BAR_HEIGHT + Spacing.four;
 
   return (
-    <ScrollView
-      style={[styles.scrollView, { backgroundColor: theme.background }]}
-      contentInset={insets}
-      contentContainerStyle={[styles.contentContainer, contentPlatformStyle]}>
-      <ThemedView style={styles.container}>
-        <ThemedView style={styles.titleContainer}>
-          <ThemedText type="subtitle">Explore</ThemedText>
-          <ThemedText style={styles.centerText} themeColor="textSecondary">
-            This starter app includes example{'\n'}code to help you get started.
-          </ThemedText>
+    <ThemedView style={styles.screen}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scroll,
+          {
+            paddingTop: insets.top + Spacing.two,
+            paddingBottom: bottomPad,
+          },
+        ]}
+        showsVerticalScrollIndicator={false}>
+        <View style={styles.inner}>
+          {/* Header */}
+          <View>
+            <ThemedText style={styles.profileSub}>{activeProfile.name}</ThemedText>
+            <ThemedText style={styles.title}>Charts & Insights</ThemedText>
+          </View>
 
-          <ExternalLink href="https://docs.expo.dev" asChild>
-            <Pressable style={({ pressed }) => pressed && styles.pressed}>
-              <ThemedView type="backgroundElement" style={styles.linkButton}>
-                <ThemedText type="link">Expo documentation</ThemedText>
-                <SymbolView
-                  tintColor={theme.text}
-                  name={{ ios: 'arrow.up.right.square', android: 'link', web: 'link' }}
-                  size={12}
-                />
-              </ThemedView>
-            </Pressable>
-          </ExternalLink>
-        </ThemedView>
-
-        <ThemedView style={styles.sectionsWrapper}>
-          <Collapsible title="File-based routing">
-            <ThemedText type="small">
-              This app has two screens: <ThemedText type="code">src/app/index.tsx</ThemedText> and{' '}
-              <ThemedText type="code">src/app/explore.tsx</ThemedText>
-            </ThemedText>
-            <ThemedText type="small">
-              The layout file in <ThemedText type="code">src/app/_layout.tsx</ThemedText> sets up
-              the tab navigator.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/router/introduction">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
-
-          <Collapsible title="Android, iOS, and web support">
-            <ThemedView type="backgroundElement" style={styles.collapsibleContent}>
-              <ThemedText type="small">
-                You can open this project on Android, iOS, and the web. To open the web version,
-                press <ThemedText type="smallBold">w</ThemedText> in the terminal running this
-                project.
+          {/* This month KPIs */}
+          <View style={styles.kpiRow}>
+            <View style={styles.kpiCard}>
+              <ThemedText style={styles.kpiLabel}>Savings Rate</ThemedText>
+              <ThemedText
+                style={[
+                  styles.kpiValue,
+                  { color: savingsRate >= 20 ? Brand.income : savingsRate >= 10 ? Brand.primary : Brand.expense },
+                ]}>
+                {savingsRate}%
               </ThemedText>
-              <Image
-                source={require('@/assets/images/tutorial-web.png')}
-                style={styles.imageTutorial}
-              />
-            </ThemedView>
-          </Collapsible>
+              <ThemedText style={styles.kpiSub}>this month</ThemedText>
+            </View>
 
-          <Collapsible title="Images">
-            <ThemedText type="small">
-              For static images, you can use the <ThemedText type="code">@2x</ThemedText> and{' '}
-              <ThemedText type="code">@3x</ThemedText> suffixes to provide files for different
-              screen densities.
-            </ThemedText>
-            <Image source={require('@/assets/images/react-logo.png')} style={styles.imageReact} />
-            <ExternalLink href="https://reactnative.dev/docs/images">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+            <View style={styles.kpiCard}>
+              <ThemedText style={styles.kpiLabel}>Net Cashflow</ThemedText>
+              <ThemedText
+                style={[
+                  styles.kpiValue,
+                  { color: balance >= 0 ? Brand.income : Brand.expense },
+                ]}>
+                {balance >= 0 ? '+' : '−'}{formatCurrency(Math.abs(balance))}
+              </ThemedText>
+              <ThemedText style={styles.kpiSub}>all time</ThemedText>
+            </View>
+          </View>
 
-          <Collapsible title="Light and dark mode components">
-            <ThemedText type="small">
-              This template has light and dark mode support. The{' '}
-              <ThemedText type="code">useColorScheme()</ThemedText> hook lets you inspect what the
-              user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+          {/* Income vs Expense bar */}
+          <View style={styles.card}>
+            <ThemedText style={styles.cardTitle}>Income vs. Expenses (All Time)</ThemedText>
+            <View style={styles.barTrack}>
+              <View style={[styles.incomeBar, { width: `${incomeRatio}%` }]} />
+              <View style={[styles.expenseBar, { width: `${100 - incomeRatio}%` }]} />
+            </View>
+            <View style={styles.legendRow}>
+              <ThemedText style={[styles.legendText, { color: Brand.income }]}>
+                +{formatCurrency(totalIncome)}
+              </ThemedText>
+              <ThemedText style={[styles.legendText, { color: Brand.expense }]}>
+                −{formatCurrency(totalExpense)}
+              </ThemedText>
+            </View>
+          </View>
 
-          <Collapsible title="Animations">
-            <ThemedText type="small">
-              This template includes an example of an animated component. The{' '}
-              <ThemedText type="code">src/components/ui/collapsible.tsx</ThemedText> component uses
-              the powerful <ThemedText type="code">react-native-reanimated</ThemedText> library to
-              animate opening this hint.
-            </ThemedText>
-          </Collapsible>
-        </ThemedView>
-        {Platform.OS === 'web' && <WebBadge />}
-      </ThemedView>
-    </ScrollView>
+          {/* 6-month trend */}
+          <View style={styles.card}>
+            <ThemedText style={styles.cardTitle}>6-Month Trend</ThemedText>
+            <MonthlyTrend transactions={transactions} />
+          </View>
+
+          {/* Category breakdown */}
+          <View style={styles.card}>
+            <ThemedText style={styles.cardTitle}>Spending by Category</ThemedText>
+            <CategoryBars transactions={transactions} />
+          </View>
+
+          {/* Wrapped shortcuts */}
+          <View style={styles.wrappedRow}>
+            <Pressable
+              onPress={() => { setWrappedPeriod('month'); setWrappedVisible(true); }}
+              style={({ pressed }) => [styles.wrappedBtnPrimary, pressed && styles.pressed]}>
+              <ThemedText style={styles.wrappedBtnPrimaryText}>Monthly Wrap</ThemedText>
+              <ThemedText style={styles.wrappedBtnPrimaryArrow}>{'>'}</ThemedText>
+            </Pressable>
+
+            <Pressable
+              onPress={() => { setWrappedPeriod('year'); setWrappedVisible(true); }}
+              style={({ pressed }) => [styles.wrappedBtnSecondary, pressed && styles.pressed]}>
+              <ThemedText style={styles.wrappedBtnSecondaryText}>Year in Review</ThemedText>
+              <ThemedText style={styles.wrappedBtnSecondaryArrow}>{'>'}</ThemedText>
+            </Pressable>
+          </View>
+        </View>
+      </ScrollView>
+
+      <WrappedModal visible={wrappedVisible} onClose={() => setWrappedVisible(false)} period={wrappedPeriod} />
+    </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollView: {
+  screen: { flex: 1, backgroundColor: Brand.bg },
+  scroll: { paddingHorizontal: Spacing.three, alignItems: 'center' },
+  inner: { width: '100%', maxWidth: MaxContentWidth, gap: Spacing.three },
+  profileSub: { fontSize: 13, color: Brand.primary, fontWeight: '600', fontFamily: MonoFont },
+  title: { fontSize: 24, lineHeight: 30, fontWeight: '700', color: Brand.white, fontFamily: MonoFont },
+  kpiRow: { flexDirection: 'row', gap: Spacing.two },
+  kpiCard: {
     flex: 1,
+    padding: Spacing.three,
+    borderRadius: CARD_RADIUS,
+    backgroundColor: Brand.surface,
+    borderWidth: 1,
+    borderColor: Brand.borderSubtle,
+    gap: 4,
   },
-  contentContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
-  container: {
-    maxWidth: MaxContentWidth,
-    flexGrow: 1,
-  },
-  titleContainer: {
+  kpiLabel: { fontSize: 12, color: Brand.muted, fontFamily: MonoFont },
+  kpiValue: { fontSize: 20, lineHeight: 26, fontWeight: '700', fontFamily: MonoFont },
+  kpiSub: { fontSize: 11, color: Brand.muted, fontFamily: MonoFont },
+  card: {
+    padding: Spacing.three,
+    borderRadius: CARD_RADIUS,
+    backgroundColor: Brand.surface,
+    borderWidth: 1,
+    borderColor: Brand.borderSubtle,
     gap: Spacing.three,
-    alignItems: 'center',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.six,
   },
-  centerText: {
-    textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  linkButton: {
+  cardTitle: { fontSize: 15, fontWeight: '700', color: Brand.white, fontFamily: MonoFont },
+  barTrack: {
+    height: 10,
+    borderRadius: 5,
+    overflow: 'hidden',
     flexDirection: 'row',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.five,
-    justifyContent: 'center',
-    gap: Spacing.one,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+  },
+  incomeBar: { backgroundColor: Brand.income, height: '100%' },
+  expenseBar: { backgroundColor: Brand.expense, height: '100%' },
+  legendRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  legendText: { fontSize: 13, fontWeight: '600', fontFamily: MonoFont },
+  wrappedRow: { flexDirection: 'row', gap: Spacing.two },
+  wrappedBtnPrimary: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Brand.primary,
+    padding: Spacing.three,
+    borderRadius: CARD_RADIUS,
   },
-  sectionsWrapper: {
-    gap: Spacing.five,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.three,
-  },
-  collapsibleContent: {
+  wrappedBtnPrimaryText: { color: Brand.primaryText, fontSize: 14, fontWeight: '700', fontFamily: MonoFont },
+  wrappedBtnPrimaryArrow: { color: Brand.primarySubText, fontSize: 16, fontWeight: '700', fontFamily: MonoFont },
+  wrappedBtnSecondary: {
+    flex: 1,
+    flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Brand.surface,
+    borderWidth: 1,
+    borderColor: Brand.primary,
+    padding: Spacing.three,
+    borderRadius: CARD_RADIUS,
   },
-  imageTutorial: {
-    width: '100%',
-    aspectRatio: 296 / 171,
-    borderRadius: Spacing.three,
-    marginTop: Spacing.two,
-  },
-  imageReact: {
-    width: 100,
-    height: 100,
-    alignSelf: 'center',
-  },
+  wrappedBtnSecondaryText: { color: Brand.primary, fontSize: 14, fontWeight: '700', fontFamily: MonoFont },
+  wrappedBtnSecondaryArrow: { color: Brand.primary, fontSize: 16, fontWeight: '700', fontFamily: MonoFont },
+  pressed: { opacity: 0.78 },
 });
