@@ -1,5 +1,17 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Haptics from 'expo-haptics';
-import React, { createContext, useContext, useMemo, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from 'react';
+
+import { useAuth } from '@/context/auth-context';
+import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+
+function generateUUID(): string {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -113,9 +125,15 @@ export function getCategoryMeta(id: CategoryId): CategoryMeta {
 
 // ─── Initial profile (fresh install) ──────────────────────────────────────────
 
-const INITIAL_PROFILES: Profile[] = [
-  { id: 'personal', name: 'Personal', emoji: '👤', color: '#BBFF3D', transactions: [] },
-];
+function makeDefaultProfile(): Profile {
+  return {
+    id: generateUUID(),
+    name: 'Personal',
+    emoji: '👤',
+    color: '#BBFF3D',
+    transactions: [],
+  };
+}
 
 // ─── Context ──────────────────────────────────────────────────────────────────
 
@@ -145,17 +163,140 @@ interface FinanceContextValue {
   rewardType: TransactionType;
   dismissReward: () => void;
 
-  // Misc
+  // Sync & Misc
+  syncing: boolean;
   resetAllData: () => void;
 }
 
 const FinanceContext = createContext<FinanceContextValue | null>(null);
 
 export function FinanceProvider({ children }: { children: React.ReactNode }) {
-  const [profiles, setProfiles] = useState<Profile[]>(INITIAL_PROFILES);
-  const [activeProfileId, setActiveProfileId] = useState('personal');
+  const { user } = useAuth();
+  const cacheKey = `walletbook_cache_v1_${user?.id ?? 'guest'}`;
+
+  const [profiles, setProfiles] = useState<Profile[]>(() => [makeDefaultProfile()]);
+  const [activeProfileId, setActiveProfileId] = useState<string>('');
   const [rewardVisible, setRewardVisible] = useState(false);
   const [rewardType, setRewardType] = useState<TransactionType>('income');
+  const [syncing, setSyncing] = useState(false);
+  const hydratedRef = useRef(false);
+
+  const persistCache = (nextProfiles: Profile[], nextActiveId: string) => {
+    AsyncStorage.setItem(
+      cacheKey,
+      JSON.stringify({ profiles: nextProfiles, activeProfileId: nextActiveId })
+    ).catch(() => {});
+  };
+
+  // 1. Hydrate immediately from local AsyncStorage cache, then sync from Supabase
+  useEffect(() => {
+    let cancelled = false;
+    hydratedRef.current = false;
+
+    async function load() {
+      let cachedProfiles: Profile[] | null = null;
+      let cachedActiveId = '';
+
+      try {
+        const raw = await AsyncStorage.getItem(cacheKey);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed?.profiles) && parsed.profiles.length > 0) {
+            cachedProfiles = parsed.profiles;
+            cachedActiveId = parsed.activeProfileId || parsed.profiles[0].id;
+          }
+        }
+      } catch {}
+
+      if (cancelled) return;
+
+      if (cachedProfiles) {
+        setProfiles(cachedProfiles);
+        setActiveProfileId(cachedActiveId);
+      } else {
+        const fallback = [makeDefaultProfile()];
+        setProfiles(fallback);
+        setActiveProfileId(fallback[0].id);
+      }
+      hydratedRef.current = true;
+
+      // Background sync from Supabase if signed in & configured
+      if (!user || !isSupabaseConfigured) return;
+
+      setSyncing(true);
+      try {
+        const [profRes, txRes] = await Promise.all([
+          supabase
+            .from('profiles')
+            .select('id, name, emoji, color, created_at')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: true }),
+          supabase
+            .from('transactions')
+            .select('id, profile_id, title, amount, type, category, timestamp')
+            .eq('user_id', user.id)
+            .order('timestamp', { ascending: false }),
+        ]);
+
+        if (cancelled || profRes.error || txRes.error) return;
+
+        let remoteProfiles = profRes.data ?? [];
+        const remoteTxs = txRes.data ?? [];
+
+        // First-time user on Supabase: seed their default Personal profile
+        if (remoteProfiles.length === 0) {
+          const def = makeDefaultProfile();
+          await supabase.from('profiles').insert({
+            id: def.id,
+            user_id: user.id,
+            name: def.name,
+            emoji: def.emoji,
+            color: def.color,
+          });
+          remoteProfiles = [{ id: def.id, name: def.name, emoji: def.emoji, color: def.color, created_at: new Date().toISOString() }];
+        }
+
+        const txByProfile = new Map<string, Transaction[]>();
+        for (const row of remoteTxs) {
+          const tx: Transaction = {
+            id: row.id,
+            title: row.title,
+            amount: Number(row.amount),
+            type: row.type as TransactionType,
+            category: row.category as CategoryId,
+            timestamp: Number(row.timestamp),
+          };
+          const arr = txByProfile.get(row.profile_id) ?? [];
+          arr.push(tx);
+          txByProfile.set(row.profile_id, arr);
+        }
+
+        const merged: Profile[] = remoteProfiles.map((p) => ({
+          id: p.id,
+          name: p.name,
+          emoji: p.emoji,
+          color: p.color,
+          transactions: txByProfile.get(p.id) ?? [],
+        }));
+
+        if (cancelled) return;
+        const nextActive =
+          merged.find((p) => p.id === cachedActiveId)?.id ?? merged[0].id;
+        setProfiles(merged);
+        setActiveProfileId(nextActive);
+        persistCache(merged, nextActive);
+      } catch {
+        // Keep local cache if offline
+      } finally {
+        if (!cancelled) setSyncing(false);
+      }
+    }
+
+    load();
+    return () => {
+      cancelled = true;
+    };
+  }, [user?.id, cacheKey]);
 
   const activeProfile = profiles.find((p) => p.id === activeProfileId) ?? profiles[0];
   const transactions = [...activeProfile.transactions].sort((a, b) => b.timestamp - a.timestamp);
@@ -170,18 +311,32 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     return { totalIncome, totalExpense, balance: totalIncome - totalExpense };
   }, [activeProfile.transactions]);
 
+  const updateProfilesAndCache = (
+    updater: (prev: Profile[]) => Profile[],
+    nextActiveOverride?: string
+  ) => {
+    setProfiles((prev) => {
+      const next = updater(prev);
+      const activeId = nextActiveOverride ?? activeProfile.id;
+      persistCache(next, activeId);
+      return next;
+    });
+  };
+
   const updateActiveProfile = (updater: (p: Profile) => Profile) => {
-    setProfiles((prev) =>
-      prev.map((p) => (p.id === activeProfileId ? updater(p) : p))
+    const targetId = activeProfile.id;
+    updateProfilesAndCache((prev) =>
+      prev.map((p) => (p.id === targetId ? updater(p) : p))
     );
   };
 
   const addTransaction = (input: Omit<Transaction, 'id' | 'timestamp'>) => {
     const tx: Transaction = {
       ...input,
-      id: `tx-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      id: generateUUID(),
       timestamp: Date.now(),
     };
+    const profileId = activeProfile.id;
     updateActiveProfile((p) => ({
       ...p,
       transactions: [tx, ...p.transactions],
@@ -189,6 +344,22 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     setRewardType(input.type);
     setRewardVisible(true);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+
+    if (user && isSupabaseConfigured) {
+      supabase
+        .from('transactions')
+        .insert({
+          id: tx.id,
+          user_id: user.id,
+          profile_id: profileId,
+          title: tx.title,
+          amount: tx.amount,
+          type: tx.type,
+          category: tx.category,
+          timestamp: tx.timestamp,
+        })
+        .then(() => {});
+    }
   };
 
   const updateTransaction = (id: string, updates: Omit<Transaction, 'id' | 'timestamp'>) => {
@@ -199,6 +370,20 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       ),
     }));
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+
+    if (user && isSupabaseConfigured) {
+      supabase
+        .from('transactions')
+        .update({
+          title: updates.title,
+          amount: updates.amount,
+          type: updates.type,
+          category: updates.category,
+        })
+        .eq('id', id)
+        .eq('user_id', user.id)
+        .then(() => {});
+    }
   };
 
   const deleteTransaction = (id: string) => {
@@ -206,35 +391,102 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
       ...p,
       transactions: p.transactions.filter((t) => t.id !== id),
     }));
+
+    if (user && isSupabaseConfigured) {
+      supabase
+        .from('transactions')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', user.id)
+        .then(() => {});
+    }
   };
 
-  const switchProfile = (id: string) => setActiveProfileId(id);
+  const switchProfile = (id: string) => {
+    setActiveProfileId(id);
+    persistCache(profiles, id);
+  };
 
   const addProfile = (input: { name: string; emoji: string; color: string }) => {
     const newProfile: Profile = {
-      id: `profile-${Date.now()}`,
+      id: generateUUID(),
       ...input,
       transactions: [],
     };
-    setProfiles((prev) => [...prev, newProfile]);
+    updateProfilesAndCache((prev) => [...prev, newProfile], newProfile.id);
     setActiveProfileId(newProfile.id);
+
+    if (user && isSupabaseConfigured) {
+      supabase
+        .from('profiles')
+        .insert({
+          id: newProfile.id,
+          user_id: user.id,
+          name: newProfile.name,
+          emoji: newProfile.emoji,
+          color: newProfile.color,
+        })
+        .then(() => {});
+    }
   };
 
   const deleteProfile = (id: string) => {
     if (profiles.length <= 1) return;
-    setProfiles((prev) => prev.filter((p) => p.id !== id));
+    const nextActive =
+      activeProfileId === id
+        ? profiles.find((p) => p.id !== id)?.id ?? ''
+        : activeProfileId;
+    updateProfilesAndCache((prev) => prev.filter((p) => p.id !== id), nextActive);
     if (activeProfileId === id) {
-      setActiveProfileId(profiles.find((p) => p.id !== id)?.id ?? '');
+      setActiveProfileId(nextActive);
+    }
+
+    if (user && isSupabaseConfigured) {
+      supabase
+        .from('profiles')
+        .delete()
+        .eq('id', id)
+        .eq('user_id', user.id)
+        .then(() => {});
     }
   };
 
   const updateProfileName = (id: string, name: string) => {
-    setProfiles((prev) => prev.map((p) => (p.id === id ? { ...p, name } : p)));
+    updateProfilesAndCache((prev) =>
+      prev.map((p) => (p.id === id ? { ...p, name } : p))
+    );
+
+    if (user && isSupabaseConfigured) {
+      supabase
+        .from('profiles')
+        .update({ name })
+        .eq('id', id)
+        .eq('user_id', user.id)
+        .then(() => {});
+    }
   };
 
   const resetAllData = () => {
-    setProfiles([{ id: 'personal', name: 'Personal', emoji: '👤', color: '#BBFF3D', transactions: [] }]);
-    setActiveProfileId('personal');
+    const fresh = makeDefaultProfile();
+    setProfiles([fresh]);
+    setActiveProfileId(fresh.id);
+    persistCache([fresh], fresh.id);
+
+    if (user && isSupabaseConfigured) {
+      supabase
+        .from('profiles')
+        .delete()
+        .eq('user_id', user.id)
+        .then(() =>
+          supabase.from('profiles').insert({
+            id: fresh.id,
+            user_id: user.id,
+            name: fresh.name,
+            emoji: fresh.emoji,
+            color: fresh.color,
+          })
+        );
+    }
   };
 
   const dismissReward = () => setRewardVisible(false);
@@ -243,7 +495,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
     <FinanceContext.Provider
       value={{
         profiles,
-        activeProfileId,
+        activeProfileId: activeProfile.id,
         activeProfile,
         switchProfile,
         addProfile,
@@ -257,6 +509,7 @@ export function FinanceProvider({ children }: { children: React.ReactNode }) {
         rewardVisible,
         rewardType,
         dismissReward,
+        syncing,
         resetAllData,
       }}>
       {children}

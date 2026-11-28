@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import { useMemo, useState } from 'react';
-import { FlatList, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { FlatList, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AddTransactionModal } from '@/components/finance/add-transaction-modal';
@@ -52,8 +52,23 @@ export default function TransactionsScreen() {
   const [categoryFilter, setCategoryFilter] = useState<CategoryId | 'all'>('all');
   const [search, setSearch] = useState('');
   const [openDropdown, setOpenDropdown] = useState<'date' | 'category' | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number }>({ top: 200, left: 16 });
+  const dateBtnRef = useRef<any>(null);
+  const catBtnRef = useRef<any>(null);
   const [addVisible, setAddVisible] = useState(false);
   const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+
+  const toggleDropdown = (which: 'date' | 'category') => {
+    if (openDropdown === which) {
+      setOpenDropdown(null);
+      return;
+    }
+    const ref = which === 'date' ? dateBtnRef : catBtnRef;
+    ref.current?.measureInWindow((x: number, y: number, _w: number, h: number) => {
+      setMenuPos({ top: y + h + 4, left: x });
+      setOpenDropdown(which);
+    });
+  };
 
   const filtered = useMemo(() => {
     let list = transactions;
@@ -144,12 +159,12 @@ export default function TransactionsScreen() {
           <ThemedText style={styles.countText}>{filtered.length}</ThemedText>
         </View>
 
-        {/* Dropdown Triggers Row (matches Figma dropdown menus) */}
+        {/* Dropdown Triggers Row */}
         <View style={[styles.inner, styles.dropdownRow]}>
-          {/* Date Dropdown */}
-          <View style={styles.dropdownContainer}>
+          {/* Date Dropdown Trigger */}
+          <View ref={dateBtnRef} collapsable={false}>
             <Pressable
-              onPress={() => setOpenDropdown(openDropdown === 'date' ? null : 'date')}
+              onPress={() => toggleDropdown('date')}
               style={styles.dropdownTrigger}>
               <ThemedText numberOfLines={1} style={styles.dropdownTriggerText}>
                 {activeDateLabel}
@@ -160,9 +175,43 @@ export default function TransactionsScreen() {
                 color="#2B2B2B"
               />
             </Pressable>
+          </View>
 
+          {/* Category Dropdown Trigger */}
+          <View ref={catBtnRef} collapsable={false}>
+            <Pressable
+              onPress={() => toggleDropdown('category')}
+              style={styles.dropdownTrigger}>
+              <ThemedText numberOfLines={1} style={styles.dropdownTriggerText}>
+                {activeCatLabel}
+              </ThemedText>
+              <Ionicons
+                name={openDropdown === 'category' ? 'chevron-up' : 'chevron-down'}
+                size={16}
+                color="#2B2B2B"
+              />
+            </Pressable>
+          </View>
+        </View>
+      </View>
+
+      {/* Dropdown Modal (ensures full scrollability & touch handling on iOS/Android) */}
+      <Modal
+        visible={openDropdown !== null}
+        transparent
+        animationType="none"
+        onRequestClose={() => setOpenDropdown(null)}>
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => setOpenDropdown(null)}>
+          <View
+            style={[
+              styles.dropdownModalMenu,
+              { top: menuPos.top, left: menuPos.left },
+            ]}
+            onStartShouldSetResponder={() => true}>
             {openDropdown === 'date' && (
-              <View style={styles.dropdownMenu}>
+              <View>
                 {DATE_OPTIONS.map((opt) => {
                   const selected = dateFilter === opt.id;
                   return (
@@ -188,25 +237,12 @@ export default function TransactionsScreen() {
                 })}
               </View>
             )}
-          </View>
-
-          {/* Category Dropdown */}
-          <View style={styles.dropdownContainer}>
-            <Pressable
-              onPress={() => setOpenDropdown(openDropdown === 'category' ? null : 'category')}
-              style={styles.dropdownTrigger}>
-              <ThemedText numberOfLines={1} style={styles.dropdownTriggerText}>
-                {activeCatLabel}
-              </ThemedText>
-              <Ionicons
-                name={openDropdown === 'category' ? 'chevron-up' : 'chevron-down'}
-                size={16}
-                color="#2B2B2B"
-              />
-            </Pressable>
 
             {openDropdown === 'category' && (
-              <ScrollView style={styles.dropdownMenuScroll} nestedScrollEnabled>
+              <ScrollView
+                style={styles.categoryScroll}
+                showsVerticalScrollIndicator
+                bounces={false}>
                 <Pressable
                   onPress={() => {
                     setCategoryFilter('all');
@@ -250,16 +286,8 @@ export default function TransactionsScreen() {
               </ScrollView>
             )}
           </View>
-        </View>
-      </View>
-
-      {/* Tap backdrop to close dropdown when open */}
-      {openDropdown !== null && (
-        <Pressable
-          style={styles.dropdownBackdrop}
-          onPress={() => setOpenDropdown(null)}
-        />
-      )}
+        </Pressable>
+      </Modal>
 
       <FlatList
         data={filtered}
@@ -380,35 +408,24 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     fontFamily: MonoFont,
   },
-  dropdownMenu: {
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.2)',
+  },
+  dropdownModalMenu: {
     position: 'absolute',
-    top: 40,
-    left: 0,
-    minWidth: 145,
+    minWidth: 175,
     backgroundColor: Brand.white,
     borderRadius: CARD_RADIUS,
     overflow: 'hidden',
     shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 12,
-    zIndex: 40,
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.3,
+    shadowRadius: 12,
+    elevation: 16,
   },
-  dropdownMenuScroll: {
-    position: 'absolute',
-    top: 40,
-    left: 0,
-    minWidth: 165,
-    maxHeight: 220,
-    backgroundColor: Brand.white,
-    borderRadius: CARD_RADIUS,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.25,
-    shadowRadius: 10,
-    elevation: 12,
-    zIndex: 40,
+  categoryScroll: {
+    maxHeight: 280,
   },
   dropdownOption: {
     paddingHorizontal: 16,
@@ -426,10 +443,6 @@ const styles = StyleSheet.create({
   dropdownOptionTextSelected: {
     color: '#000000',
     fontWeight: '600',
-  },
-  dropdownBackdrop: {
-    ...StyleSheet.absoluteFill,
-    zIndex: 10,
   },
   list: { paddingHorizontal: Spacing.three, paddingTop: Spacing.two, gap: Spacing.two + 4, alignItems: 'stretch' },
   empty: {

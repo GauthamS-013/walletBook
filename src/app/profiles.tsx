@@ -15,10 +15,12 @@ import {
   TAB_BAR_HEIGHT,
 } from '@/constants/theme';
 import { formatCurrency, Profile, useFinance } from '@/context/finance-context';
+import { useAuth } from '@/context/auth-context';
 
 export default function ProfilesScreen() {
   const insets = useSafeAreaInsets();
   const { profiles, activeProfileId, switchProfile, deleteProfile, resetAllData } = useFinance();
+  const { user, signOut } = useAuth();
   const [createVisible, setCreateVisible] = useState(false);
 
   const bottomPad = Math.max(insets.bottom, TAB_BAR_BOTTOM_OFFSET) + TAB_BAR_HEIGHT + Spacing.four;
@@ -144,6 +146,26 @@ export default function ProfilesScreen() {
             })}
           </View>
 
+          {/* Account & Sign Out */}
+          {user && (
+            <View style={styles.accountCard}>
+              <View style={styles.accountInfo}>
+                <ThemedText style={styles.accountLabel}>Signed in as</ThemedText>
+                <ThemedText style={styles.accountEmail} numberOfLines={1}>{user.email}</ThemedText>
+              </View>
+              <Pressable
+                onPress={() => {
+                  Alert.alert('Sign Out', 'Sign out of WalletBook?', [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Sign Out', style: 'destructive', onPress: signOut },
+                  ]);
+                }}
+                style={({ pressed }) => [styles.signOutBtn, pressed && styles.pressed]}>
+                <ThemedText style={styles.signOutText}>Sign Out</ThemedText>
+              </Pressable>
+            </View>
+          )}
+
           {/* Reset */}
           <Pressable
             onPress={() => {
@@ -232,4 +254,26 @@ const styles = StyleSheet.create({
   deleteBtnText: { color: Brand.expense, fontSize: 12, fontFamily: MonoFont },
   resetBtn: { alignSelf: 'center', paddingVertical: Spacing.two },
   resetText: { color: Brand.muted, fontSize: 13, fontFamily: MonoFont },
+  accountCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Brand.surface,
+    borderWidth: 1,
+    borderColor: Brand.borderSubtle,
+    borderRadius: CARD_RADIUS,
+    padding: Spacing.three,
+    gap: Spacing.two,
+  },
+  accountInfo: { flex: 1, gap: 2 },
+  accountLabel: { fontSize: 11, color: Brand.muted, fontFamily: MonoFont },
+  accountEmail: { fontSize: 13, fontWeight: '600', color: Brand.white, fontFamily: MonoFont },
+  signOutBtn: {
+    borderWidth: 1,
+    borderColor: Brand.expense,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+  },
+  signOutText: { color: Brand.expense, fontSize: 12, fontWeight: '600', fontFamily: MonoFont },
 });
